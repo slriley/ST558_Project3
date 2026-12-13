@@ -119,7 +119,7 @@ write_csv(cephs, 'data/cephs.csv')
 
 # Modeling
 
-### Select predictors for the model
+### Predictor Selection
 
 I will select predictors for the model here and retain only those variables in the tibble, so that standardization and writing the tidymodels recipes is easier.
 
@@ -131,6 +131,12 @@ cephSel <- cephs |>
   select(SAMPLE_NO, CEPH_COUNT, VOL_FILT, fYEAR, SEASON, S_LAT, S_LON, DEPTH_IMAX, DEPTH_SSTA, TEMP_SSURF)
 ```
 
+Remove any remaining observations that have NA values:
+```{r}
+cephSel <- cephSel |> drop_na()
+```
+
+
 ### Response Variable
 
 The response variable for this data set is CEPH_COUNT, the number of cephalopods in a sample. However, since we're not working with Poisson or other count-based distributions here, I will convert counts to abundance by dividing CEPH_COUNT by VOL_FILT and then mulitplying by 1000, so the new response variable is number of cephalopods per 1000 cubic meters sampled.
@@ -140,6 +146,10 @@ cephSel <- cephSel |>
 ```
 
 
+### Model Metric
+
+Root mean square error will be used as the metric to evaluate these models. It is commonly used to evaluate predictions with a numeric response, which is the case here.
+
 ### Data Splitting
 
 Split this single dataset into two, a training set and a testing set, with a 70/30 split:
@@ -148,7 +158,7 @@ Split this single dataset into two, a training set and a testing set, with a 70/
 set.seed(222)
 
 # Put 70% of the data into the training set
-splitData <- initial_split(data = cephs, 
+splitData <- initial_split(data = cephSel, 
                             prop = 7/10)
 
 # Create data frames for the two sets
@@ -161,3 +171,194 @@ Create a 5-fold cross-validation split on the training data:
 set.seed(333)
 trainFolds <- vfold_cv(cephTrain, 5)
 ```
+
+### Model Recipe
+
+Create the recipe for the models:
+```{r}
+cephRecipe <- 
+  recipe(ABUN ~ ., data = cephTrain)|>
+  update_role(SAMPLE_NO, new_role = "ID") |>
+  update_role(CEPH_COUNT, new_role = "initial") |>
+  update_role(VOL_FILT, new_role = "initial") |>
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(fYEAR, SEASON)
+```
+
+
+### Regression Tree Model 
+
+thorough explanation of what a classification or regression tree model is.
+
+
+Define model:
+```{r}
+regTree_model <- decision_tree(tree_depth = tune(),
+                          min_n = 20,
+                          cost_complexity = tune()) |>
+  set_engine("rpart") |>
+  set_mode("regression")
+```
+
+Create workflow:
+```{r}
+regTree_wkf <- workflow() |>
+  add_recipe(cephRecipe) |>
+  add_model(regTree_model)
+```
+
+Create tuning grid:
+```{r}
+tree_grid <- grid_regular(cost_complexity(),
+                          tree_depth(),
+                          levels = c(10, 5))
+```
+
+Fit the model on the folds:
+```{r}
+regTree_fits <- regTree_wkf |> 
+  tune_grid(resamples = trainFolds,
+            grid = tree_grid)
+regTree_fits
+```
+
+Combine metrics across folds and sort by RMSE:
+```{r}
+regTree_fits |>
+  collect_metrics() |>
+  filter(.metric == "rmse") |>
+  arrange(mean)
+```
+
+Pull out the best model's tuning parameters:
+```{r}
+regTree_best_params <- select_best(regTree_fits, metric = "rmse")
+```
+
+Finalize the model on the training set by fitting the chosen model:
+```{r}
+regTree_final_wkf <- regTree_wkf |>
+  finalize_workflow(regTree_best_params)
+```
+
+Fit the finalized model on the full training data set and evaluate the finalized model on the testing data:
+```{r}
+regTree_final_fit <- regTree_final_wkf |>
+  last_fit(splitData)
+```
+
+Collect metrics:
+```{r}
+regTree_final_fit |>
+  collect_metrics()
+```
+
+
+
+### Random Forest Model
+
+thorough explanation of what a random forest is and why we might use it (be sure
+to relate this to a basic tree). 
+
+Define model:
+```{r}
+ranFor_model <- rand_forest(mtry = tune()) |>
+  set_engine("ranger", importance = "permutation") |>
+  set_mode("regression")
+```
+
+Create workflow:
+```{r}
+ranFor_wkf <- workflow() |>
+  add_recipe(cephRecipe) |>
+  add_model(ranFor_model)
+```
+
+Fit the model on the folds:
+```{r}
+ranFor_fits <- ranFor_wkf |> 
+  tune_grid(resamples = trainFolds,
+            grid = 7)
+ranFor_fits
+```
+
+Combine metrics across folds and sort by RMSE:
+```{r}
+ranFor_fits |>
+  collect_metrics() |>
+  filter(.metric == "rmse") |>
+  arrange(mean)
+```
+
+Pull out the best model's tuning parameters:
+```{r}
+ranFor_best_params <- select_best(ranFor_fits, metric = "rmse")
+```
+
+Finalize the model on the training set by fitting the chosen model:
+```{r}
+ranFor_final_wkf <- ranFor_wkf |>
+  finalize_workflow(ranFor_best_params)
+```
+
+Fit the finalized model on the full training data set and evaluate the finalized model on the testing data:
+```{r}
+ranFor_final_fit <- ranFor_final_wkf |>
+  last_fit(splitData)
+```
+
+Collect metrics:
+```{r}
+ranFor_final_fit |>
+  collect_metrics()
+```
+
+
+### Final Model Selection
+
+Compare both final models on the test set using RMSE:
+```{r}
+rbind(
+  regTree_final_fit |>
+    collect_metrics() |> 
+    mutate(Model = "Regression Tree", .before = ".metric"), 
+  ranFor_final_fit |>
+  collect_metrics() |> 
+  mutate(Model = "Random Forest", .before = ".metric")
+)
+```
+
+Produce a plot of the final fit for the regression tree model:
+```{r}
+regTree_final_fit |>
+  extract_fit_engine() |>
+  rpart.plot::rpart.plot(roundint = FALSE)
+```
+
+Produce a variable importance plot for the random forest model:
+```{r}
+ranFor_final_model <- extract_fit_engine(ranFor_final_fit)
+
+ranFor_plotData <- tibble(term = names(ranFor_final_model[["variable.importance"]]), value = ranFor_final_model[["variable.importance"]]) |> 
+  arrange(value) |>
+  mutate(term = factor(term, levels = term))
+
+
+ggplot(data = ranFor_plotData, aes(x = term, y = value)) +
+  geom_bar(stat = 'identity') +
+  coord_flip()
+```
+
+Based on the RMSE, the random forest model is the best overall model, so it will be fit to the entire dataset.
+
+Fit random forest model to the entire dataset:
+```{r}
+final_model <- ranFor_final_wkf |>
+  fit(cephSel)
+
+```
+
+
+
+
+
