@@ -353,8 +353,17 @@ Based on the RMSE, the random forest model is the best overall model, so it will
 
 Fit random forest model to the entire dataset:
 ```{r}
-final_model <- ranFor_final_wkf |>
-  fit(cephSel)
+fullDataFit <- fit(
+  ranFor_final_wkf,
+  data = cephSel)
+
+# Display final fitted model
+fullDataFit
+
+# Extract fitted random forest engine
+fullDataFit |>
+  extract_fit_engine()
+
 
 ```
 
