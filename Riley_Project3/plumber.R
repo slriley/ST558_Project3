@@ -8,6 +8,7 @@
 # Date: Fall 2026 (Completed 12/__/2026)\
 
 library(plumber)
+library(tidymodels)
 
 # Read in data and fit best model to entire data set
 
@@ -24,22 +25,25 @@ function(msg = "") {
 #* Take in any predictors used in the random forest model. 
 #* You should have default values for each that are the mean of that variable’s 
 #* values (if numeric) or the most prevalent class (if categorical)
-#* @param SEASON A season: Winter, Spring, or Late Summer/Early Fall
-#* @param fYEAR A year: 2007, 2009-2013, or 2016
-#* @param S_LAT A latitude (decimal degrees) between 15.98433 and 29.98933
-#* @param S_LON A longitude (decimal degrees) between -96.50833 and -77.84467
-#* @param DEPTH_IMAX A maximum depth (meters) reached while the sample was being collected between 0 and 398.6
-#* @param DEPTH_SSTA A seafloor depth (meters) between 23 and 2862
-#* @param TEMP_SSURF A sea surface temperature (degrees C) between 18.95 and 30.65
+#* @param season A season: Winter, Spring, or Late Summer/Early Fall
+#* @param year A year: 2007, 2009-2013, or 2016
+#* @param latitude A latitude (decimal degrees) between 15.98433 and 29.98933
+#* @param longitude A longitude (decimal degrees) between -96.50833 and -77.84467
+#* @param maxDepth A maximum depth (meters) reached while the sample was being collected between 0 and 398.6
+#* @param seafloorDepth A seafloor depth (meters) between 23 and 2862
+#* @param seaSurfaceTemp A sea surface temperature (degrees C) between 18.95 and 30.65
 #* @get /pred
-function(SEASON = "Late Summer/Early Fall",
-         fYEAR = "2012",
-         S_LAT = 26.18918,
-         S_LON = -87.61488,
-         DEPTH_IMAX = 56.41979,
-         DEPTH_SSTA = 524.1359,
-         TEMP_SSURF = 26.05291) {
-  list(msg = paste0("The message is: '", msg, "'"))
+function(season = "Late Summer/Early Fall",
+         year = "2012",
+         latitude = 26.18918,
+         longitude = -87.61488,
+         maxDepth = 56.41979,
+         seafloorDepth = 524.1359,
+         seaSurfaceTemp = 26.05291) {
+  userInput <- expand.grid(SEASON = season, fYEAR = year, S_LAT = latitude,
+                           S_LON = longitude, DEPTH_IMAX = maxDepth, 
+                           DEPTH_SSTA = seafloorDepth, TEMP_SSURF = seaSurfaceTemp)
+  cephAbun <- predict(cephRanFor, new_data = userInput)
 }
 
 #* Plot a histogram
