@@ -9,8 +9,89 @@
 
 library(plumber)
 library(tidymodels)
+library(readxl)     # to read in Excel files
 
-# Read in data and fit best model to entire data set
+
+
+# Read in and pre-process data --------------------------------------------
+
+# Read in data:
+cephs <- read_excel('data/SEAMAP_Cephalopod.xls', sheet = 'MOCNESS')
+
+# Remove the variables with the most NAs:
+cephs <- cephs |> select(!c(NET_NO, VESSEL_SPD, VOL_DISP, TEMP_BOT))
+
+# Remove variables with one unique value each
+cephs <- cephs |> select(!c(GEAR_ICD, MESH_ICD))
+
+# Convert categorical variables to factors
+cephs <- cephs |> mutate(VESSEL = as.factor(VESSEL),
+                         CRUISE_NO = factor(CRUISE_NO, 
+                                            levels = c("072", "091", "094", 
+                                                       "104", "111", "113", 
+                                                       "298", "121", "123", 
+                                                       "303", "135", "166")),
+                         GEAR_LOC = as.factor(GEAR_LOC),
+                         SEASON = factor(SEASON, 
+                                         levels = c('WINTER', 'SPRING', 
+                                                    'EARLY FALL'),
+                                         labels = c('Winter', 'Spring', 
+                                                    'Late Summer/Early Fall')),
+                         fYEAR = factor(YEAR),
+                         fMONTH = factor(MONTH)
+                         )
+
+# Check if it looks right
+cephs
+
+# Retain only selected columns from the dataset:
+cephSel <- cephs |>
+  select(SAMPLE_NO, CEPH_COUNT, VOL_FILT, fYEAR, SEASON, S_LAT, S_LON, 
+         DEPTH_IMAX, DEPTH_SSTA, TEMP_SSURF)
+
+# Remove any remaining observations that have NA values:
+cephSel <- cephSel |> drop_na()
+
+# Create new response variable, number of cephalopods per 1000 cubic meters 
+# sampled:
+cephSel <- cephSel |>
+  mutate(ABUN = CEPH_COUNT/VOL_FILT*1000)
+
+
+# Fit best model to entire data set ---------------------------------------
+
+# Create the recipe for the model:
+cephRecipe <- 
+  recipe(ABUN ~ ., data = cephSel)|>
+  update_role(SAMPLE_NO, new_role = "ID") |>
+  update_role(CEPH_COUNT, VOL_FILT, new_role = "initial") |>
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(fYEAR, SEASON)
+
+# Define best model from testing in quarto document:
+ranFor_bestModel <- 
+  rand_forest(mtry = 9) |>
+  set_engine("ranger", importance = "permutation") |>
+  set_mode("regression")
+
+# Create workflow:
+ranFor_wkf <- 
+  workflow() |>
+  add_recipe(cephRecipe) |>
+  add_model(ranFor_bestModel)
+
+# Fit the best model:
+ranFor_best <- 
+  ranFor_wkf |>
+  fit(cephSel)
+
+# Extract the finalized, fitted workflow that can be used for predicting on new 
+# data from the ranFor_best object:
+final_ranFor <- extract_workflow(ranFor_best)
+final_ranFor
+
+
+# API ---------------------------------------------------------------------
 
 #* @apiTitle Random Forest Model API
 #* @apiDescription The API allows the user to utilize a random forest model to predict cephalopod abundance.
@@ -23,8 +104,6 @@ function(msg = "") {
 }
 
 #* Take in any predictors used in the random forest model. 
-#* You should have default values for each that are the mean of that variable’s 
-#* values (if numeric) or the most prevalent class (if categorical)
 #* @param season A season: Winter, Spring, or Late Summer/Early Fall
 #* @param year A year: 2007, 2009-2013, or 2016
 #* @param latitude A latitude (decimal degrees) between 15.98433 and 29.98933
@@ -43,29 +122,12 @@ function(season = "Late Summer/Early Fall",
   userInput <- expand.grid(SEASON = season, fYEAR = year, S_LAT = latitude,
                            S_LON = longitude, DEPTH_IMAX = maxDepth, 
                            DEPTH_SSTA = seafloorDepth, TEMP_SSURF = seaSurfaceTemp)
-  cephAbun <- predict(cephRanFor, new_data = userInput)
+  cephAbun <- predict(final_ranFor, new_data = userInput)
 }
 
-#* Plot a histogram
-#* @serializer png
-#* @get /plot
+#* Output a message with name and URL for rendered github pages site
+#* @get /info
 function() {
-    rand <- rnorm(100)
-    hist(rand)
+  list(paste0("Shannon Riley \n URL"))
 }
 
-#* Return the sum of two numbers
-#* @param a The first number to add
-#* @param b The second number to add
-#* @post /sum
-function(a, b) {
-    as.numeric(a) + as.numeric(b)
-}
-
-# Programmatically alter your API
-#* @plumber
-function(pr) {
-    pr %>%
-        # Overwrite the default serializer to return unboxed JSON
-        pr_set_serializer(serializer_unboxed_json())
-}

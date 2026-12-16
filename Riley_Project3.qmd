@@ -270,21 +270,24 @@ to relate this to a basic tree).
 
 Define model:
 ```{r}
-ranFor_model <- rand_forest(mtry = tune()) |>
+ranFor_model <- 
+  rand_forest(mtry = tune()) |>
   set_engine("ranger", importance = "permutation") |>
   set_mode("regression")
 ```
 
 Create workflow:
 ```{r}
-ranFor_wkf <- workflow() |>
+ranFor_wkf <- 
+  workflow() |>
   add_recipe(cephRecipe) |>
   add_model(ranFor_model)
 ```
 
 Fit the model on the folds:
 ```{r}
-ranFor_fits <- ranFor_wkf |> 
+ranFor_fits <- 
+  ranFor_wkf |> 
   tune_grid(resamples = trainFolds,
             grid = 7)
 ranFor_fits
@@ -300,19 +303,27 @@ ranFor_fits |>
 
 Pull out the best model's tuning parameters:
 ```{r}
-ranFor_best_params <- select_best(ranFor_fits, metric = "rmse")
+ranFor_best_params <-
+  ranFor_fits |>
+  select_best(metric = "rmse")
+
+ranFor_best_params
 ```
 
 Finalize the model on the training set by fitting the chosen model:
 ```{r}
-ranFor_final_wkf <- ranFor_wkf |>
+ranFor_final_wkf <- 
+  ranFor_wkf |>
   finalize_workflow(ranFor_best_params)
 ```
 
 Fit the finalized model on the full training data set and evaluate the finalized model on the testing data:
 ```{r}
-ranFor_final_fit <- ranFor_final_wkf |>
+ranFor_final_fit <- 
+  ranFor_final_wkf |>
   last_fit(splitData)
+
+ranFor_final_fit
 ```
 
 Collect metrics:
@@ -321,6 +332,12 @@ ranFor_final_fit |>
   collect_metrics()
 ```
 
+Extract the finalized, fitted workflow that can be used for predicting on new data from the ranFor_final_fit object:
+```{r}
+final_ranFor <- extract_workflow(ranFor_final_fit)
+
+final_ranFor
+```
 
 ### Final Model Selection
 
