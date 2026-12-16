@@ -16,7 +16,7 @@ library(readxl)     # to read in Excel files
 # Read in and pre-process data --------------------------------------------
 
 # Read in data:
-cephs <- read_excel('data/SEAMAP_Cephalopod.xls', sheet = 'MOCNESS')
+cephs <- read_excel('../data/SEAMAP_Cephalopod.xls', sheet = 'MOCNESS')
 
 # Remove the variables with the most NAs:
 cephs <- cephs |> select(!c(NET_NO, VESSEL_SPD, VOL_DISP, TEMP_BOT))
@@ -57,14 +57,18 @@ cephSel <- cephSel |> drop_na()
 cephSel <- cephSel |>
   mutate(ABUN = CEPH_COUNT/VOL_FILT*1000)
 
+# Drop variables that won't be used in the recipe to make plumber section easier
+cephSel <- cephSel |>
+  select(!(c(SAMPLE_NO, CEPH_COUNT, VOL_FILT)))
+
 
 # Fit best model to entire data set ---------------------------------------
 
 # Create the recipe for the model:
 cephRecipe <- 
   recipe(ABUN ~ ., data = cephSel)|>
-  update_role(SAMPLE_NO, new_role = "ID") |>
-  update_role(CEPH_COUNT, VOL_FILT, new_role = "initial") |>
+  # update_role(SAMPLE_NO, new_role = "ID") |>
+  # update_role(CEPH_COUNT, VOL_FILT, new_role = "initial") |>
   step_normalize(all_numeric_predictors()) |>
   step_dummy(fYEAR, SEASON)
 
@@ -85,23 +89,20 @@ ranFor_best <-
   ranFor_wkf |>
   fit(cephSel)
 
+# Check object:
+ranFor_best
+
 # Extract the finalized, fitted workflow that can be used for predicting on new 
 # data from the ranFor_best object:
-final_ranFor <- extract_workflow(ranFor_best)
-final_ranFor
+# final_ranFor <- extract_workflow(ranFor_best)
+# final_ranFor
 
 
 # API ---------------------------------------------------------------------
 
 #* @apiTitle Random Forest Model API
-#* @apiDescription The API allows the user to utilize a random forest model to predict cephalopod abundance.
-
-#* Echo back the input
-#* @param msg The message to echo
-#* @get /echo
-function(msg = "") {
-    list(msg = paste0("The message is: '", msg, "'"))
-}
+#* @apiDescription The API allows the user to utilize a random forest model to 
+#* predict cephalopod abundance.
 
 #* Take in any predictors used in the random forest model. 
 #* @param season A season: Winter, Spring, or Late Summer/Early Fall
@@ -119,10 +120,13 @@ function(season = "Late Summer/Early Fall",
          maxDepth = 56.41979,
          seafloorDepth = 524.1359,
          seaSurfaceTemp = 26.05291) {
-  userInput <- expand.grid(SEASON = season, fYEAR = year, S_LAT = latitude,
-                           S_LON = longitude, DEPTH_IMAX = maxDepth, 
-                           DEPTH_SSTA = seafloorDepth, TEMP_SSURF = seaSurfaceTemp)
-  cephAbun <- predict(final_ranFor, new_data = userInput)
+  userInput <- expand.grid(SEASON = season, fYEAR = year, 
+                           S_LAT = as.numeric(latitude),
+                           S_LON = as.numeric(longitude), 
+                           DEPTH_IMAX = as.numeric(maxDepth), 
+                           DEPTH_SSTA = as.numeric(seafloorDepth), 
+                           TEMP_SSURF = as.numeric(seaSurfaceTemp))
+  cephAbun <- predict(ranFor_best, new_data = userInput)
 }
 
 #* Output a message with name and URL for rendered github pages site

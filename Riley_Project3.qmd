@@ -9,7 +9,7 @@ This project will select a predictive model and make that model available as an 
 ## Author Information
 Author: Shannon Riley\
 Organization: NCSU ST 558\
-Date: Fall 2026 (Completed 12/__/2026)\
+Date: Fall 2026 (Completed 12/16/2026)\
 
 ## Data Description
 This project uses the same data as Project 2. See the following description copied from the Project 2 document: I have selected data from the Southeast Area Monitoring and Assessment Program's (SEAMAP) plankton surveys as my data for this project. This is a of plankton sampling cruises for several years, separated by the type of net used. I will only be using data from cruises that used a multiple opening-closing net and environmental sensing system (MOCNESS). I used a portion of this data for my master's thesis, so I am excited to explore the data I wasn't able to use before.
@@ -391,8 +391,4 @@ fullDataFit |>
 
 
 ```
-
-
-
-
 
