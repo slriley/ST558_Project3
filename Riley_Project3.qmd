@@ -26,7 +26,7 @@ library(ggtext)     # to improve plot formatting
 library(readr)      # to save the cleaned data as a CSV file
 library(readxl)     # to read in Excel files
 library(tidymodels) # to create models
-library(tidyr)      # to produce and up tibbles
+library(tidyr)      # to produce and clean up tibbles
 ```
 
 Read in the data for only the MOCNESS samples (2nd sheet of the excel file:

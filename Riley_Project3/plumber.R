@@ -9,7 +9,9 @@
 
 library(plumber)
 library(tidymodels)
-library(readxl)     # to read in Excel files
+library(readxl)
+library(tidyr)
+library(dplyr)
 
 
 
