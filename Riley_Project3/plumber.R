@@ -141,7 +141,7 @@ function(season = "Late Summer/Early Fall",
 #* @serializer text
 #* @get /info
 function() {
-  paste("Shannon Riley", "http://127.0.0.1:44748/pred?season=Late%20Summer%2FEarly%20Fall&year=2007&latitude=28&longitude=-93&maxDepth=250&seafloorDepth=1000&seaSurfaceTemp=21",
+  paste("Shannon Riley", "https://slriley.github.io/ST558_Project3/Riley_Project3.html",
         sep = "\n")
 }
 
